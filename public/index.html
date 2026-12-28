@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>成田・関空限定 航空券「支払総額」最安早見システム</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-badge">NRT / KIX</div>
+        <div>
+          <h1>成田・関空 航空券「支払総額」最安早見システム</h1>
+          <p class="subtitle">空港諸税・燃油・取扱手数料・決済手数料・手荷物まで含めた最終支払額で最安を比較</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="modeBadge" class="status-pill status-demo">デモデータ稼働中</span>
+        <button id="btnOpenFeeModal" class="btn btn-outline" type="button">手数料・諸税設定</button>
+        <button id="btnOpenApiModal" class="btn btn-outline" type="button">リアルタイムAPI設定</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- 検索・条件パネル -->
+    <section class="panel search-panel">
+      <form id="searchForm" class="search-grid">
+        <div class="field">
+          <label for="originSelect">出発空港（限定）</label>
+          <select id="originSelect">
+            <option value="ALL">成田 (NRT) ＋ 関空 (KIX) 両方比較</option>
+            <option value="NRT">成田国際空港 (NRT) のみ</option>
+            <option value="KIX">関西国際空港 (KIX) のみ</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="destSelect">目的地（到着空港）</label>
+          <select id="destSelect">
+            <option value="ALL">すべて（主要10路線を一括表示）</option>
+            <option value="ICN">ソウル / 仁川 (ICN)</option>
+            <option value="TPE">台北 / 桃園 (TPE)</option>
+            <option value="HKG">香港 (HKG)</option>
+            <option value="BKK">バンコク (BKK)</option>
+            <option value="SIN">シンガポール (SIN)</option>
+            <option value="HNL">ホノルル (HNL)</option>
+            <option value="LAX">ロサンゼルス (LAX)</option>
+            <option value="LHR">ロンドン (LHR)</option>
+            <option value="CTS">新千歳 / 札幌 (CTS)</option>
+            <option value="OKA">那覇 / 沖縄 (OKA)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="tripTypeSelect">旅程</label>
+          <select id="tripTypeSelect">
+            <option value="roundtrip">往復</option>
+            <option value="oneway">片道</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="departureDate">出発日</label>
+          <input id="departureDate" type="date" />
+        </div>
+
+        <div class="field" id="returnDateField">
+          <label for="returnDate">帰国日</label>
+          <input id="returnDate" type="date" />
+        </div>
+
+        <div class="field">
+          <label for="adultsInput">大人人数</label>
+          <select id="adultsInput">
+            <option value="1">1名</option>
+            <option value="2">2名</option>
+            <option value="3">3名</option>
+            <option value="4">4名</option>
+          </select>
+        </div>
+
+        <div class="field field-submit">
+          <button id="btnSearch" class="btn btn-primary" type="submit">最新運賃を取得・比較</button>
+        </div>
+      </form>
+
+      <!-- リアルタイム条件トグル -->
+      <div class="realtime-controls">
+        <div class="toggle-group">
+          <span class="group-label">比較条件（即時再計算）:</span>
+          <label class="chip-toggle">
+            <input type="checkbox" id="toggleBaggage" />
+            <span>受託手荷物あり</span>
+          </label>
+          <label class="chip-toggle">
+            <input type="checkbox" id="toggleSeat" />
+            <span>座席指定あり</span>
+          </label>
+          <div class="carrier-filter">
+            <button type="button" class="seg-btn active" data-carrier="ALL">すべて</button>
+            <button type="button" class="seg-btn" data-carrier="FSC">FSCのみ</button>
+            <button type="button" class="seg-btn" data-carrier="LCC">LCCのみ</button>
+          </div>
+        </div>
+
+        <div class="action-group">
+          <button id="btnAddCustom" class="btn btn-sm btn-outline" type="button">＋ プラン手入力</button>
+          <label class="btn btn-sm btn-outline file-btn">
+            CSV取込
+            <input id="csvImportInput" type="file" accept=".csv,text/csv" hidden />
+          </label>
+          <button id="btnExportCsv" class="btn btn-sm btn-outline" type="button">CSV出力</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- サマリー・ビュー切替 -->
+    <section class="summary-bar">
+      <div class="summary-stats" id="summaryStats">
+        <!-- JSで描画 -->
+      </div>
+      <div class="view-tabs">
+        <button id="tabListView" class="tab-btn active" type="button">最安比較リスト</button>
+        <button id="tabMatrixView" class="tab-btn" type="button">成田 vs 関空 早見表</button>
+      </div>
+    </section>
+
+    <!-- 結果表示エリア -->
+    <section id="resultsContainer" class="results-container">
+      <!-- JSで描画 -->
+    </section>
+  </main>
+
+  <!-- 手数料・諸税設定モーダル -->
+  <dialog id="feeModal" class="modal">
+    <form method="dialog" class="modal-card" id="feeForm">
+      <div class="modal-header">
+        <h2>手数料・空港諸税設定</h2>
+        <button type="button" class="close-btn" data-close="feeModal">×</button>
+      </div>
+      <div class="modal-body form-grid-2">
+        <div class="field">
+          <label for="agencyFeeFixed">取扱・発券手数料（固定・円/人）</label>
+          <input id="agencyFeeFixed" type="number" min="0" step="100" />
+        </div>
+        <div class="field">
+          <label for="agencyFeeRate">取扱手数料（基本運賃に対する%）</label>
+          <input id="agencyFeeRate" type="number" min="0" max="50" step="0.1" />
+        </div>
+        <div class="field">
+          <label for="paymentFeeRate">決済手数料（総額に対する%）</label>
+          <input id="paymentFeeRate" type="number" min="0" max="20" step="0.1" />
+        </div>
+        <div class="field">
+          <label for="lccPaymentFeeFixed">LCC支払手数料（円/人・1区間）</label>
+          <input id="lccPaymentFeeFixed" type="number" min="0" step="50" />
+        </div>
+        <div class="field">
+          <label for="nrtT1T2Fee">成田 T1/T2 空港使用料（円）</label>
+          <input id="nrtT1T2Fee" type="number" min="0" step="10" />
+        </div>
+        <div class="field">
+          <label for="nrtT3Fee">成田 T3 (LCC) 空港使用料（円）</label>
+          <input id="nrtT3Fee" type="number" min="0" step="10" />
+        </div>
+        <div class="field">
+          <label for="kixT1Fee">関空 T1 空港使用料（円）</label>
+          <input id="kixT1Fee" type="number" min="0" step="10" />
+        </div>
+        <div class="field">
+          <label for="kixT2Fee">関空 T2 (LCC) 空港使用料（円）</label>
+          <input id="kixT2Fee" type="number" min="0" step="10" />
+        </div>
+        <div class="field">
+          <label for="intlTouristTax">国際観光旅客税（円）</label>
+          <input id="intlTouristTax" type="number" min="0" step="100" />
+        </div>
+        <div class="field">
+          <label for="defaultBaggageFeeLcc">LCC受託手荷物目安（円/区間）</label>
+          <input id="defaultBaggageFeeLcc" type="number" min="0" step="100" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btnResetFees" class="btn btn-outline">初期値に戻す</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-outline" data-close="feeModal">キャンセル</button>
+        <button type="submit" class="btn btn-primary">保存して再計算</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- リアルタイムAPI設定モーダル -->
+  <dialog id="apiModal" class="modal">
+    <form method="dialog" class="modal-card" id="apiForm">
+      <div class="modal-header">
+        <h2>リアルタイム航空券API連携設定</h2>
+        <button type="button" class="close-btn" data-close="apiModal">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="info-box">
+          <strong>Amadeus Self-Service API</strong> または <strong>SerpApi (Google Flights)</strong> のキーを設定すると、成田(NRT)・関空(KIX)のリアルタイム実運賃を取得して手数料込み総額で比較できます。未設定時はデモデータで動作します。
+        </p>
+        <div class="field" style="margin-bottom: 12px;">
+          <label for="dataSourceSelect">データソース</label>
+          <select id="dataSourceSelect">
+            <option value="auto">自動（APIキーがあればリアルタイム / なければデモ）</option>
+            <option value="amadeus">Amadeus API（リアルタイム）</option>
+            <option value="serpapi">SerpApi Google Flights（リアルタイム）</option>
+            <option value="demo">デモデータ（オフライン/テスト用）</option>
+          </select>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="amadeusClientId">Amadeus Client ID</label>
+            <input id="amadeusClientId" type="text" placeholder="未設定時はサーバー.envを参照" />
+          </div>
+          <div class="field">
+            <label for="amadeusClientSecret">Amadeus Client Secret</label>
+            <input id="amadeusClientSecret" type="password" placeholder="••••••••" />
+          </div>
+          <div class="field">
+            <label for="amadeusEnv">Amadeus 環境</label>
+            <select id="amadeusEnv">
+              <option value="test">Test (Sandbox)</option>
+              <option value="production">Production (本番)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="serpApiKey">SerpApi Key</label>
+            <input id="serpApiKey" type="password" placeholder="••••••••" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close="apiModal">閉じる</button>
+        <button type="submit" class="btn btn-primary">設定を適用して再検索</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- プラン手入力モーダル -->
+  <dialog id="customModal" class="modal">
+    <form method="dialog" class="modal-card" id="customForm">
+      <div class="modal-header">
+        <h2>運賃プランを手動追加</h2>
+        <button type="button" class="close-btn" data-close="customModal">×</button>
+      </div>
+      <div class="modal-body form-grid-2">
+        <div class="field">
+          <label for="cOrigin">出発空港</label>
+          <select id="cOrigin">
+            <option value="NRT">成田 (NRT)</option>
+            <option value="KIX">関空 (KIX)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cDest">到着空港コード</label>
+          <input id="cDest" type="text" value="ICN" maxlength="3" required />
+        </div>
+        <div class="field">
+          <label for="cAirline">航空会社名</label>
+          <input id="cAirline" type="text" placeholder="例: ピーチ / ANA" required />
+        </div>
+        <div class="field">
+          <label for="cCarrierType">種別</label>
+          <select id="cCarrierType">
+            <option value="LCC">LCC</option>
+            <option value="FSC">FSC</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cBaseFare">基本運賃（円/人）</label>
+          <input id="cBaseFare" type="number" min="0" value="20000" required />
+        </div>
+        <div class="field">
+          <label for="cFuel">燃油サーチャージ（円/人）</label>
+          <input id="cFuel" type="number" min="0" value="0" />
+        </div>
+        <div class="field">
+          <label for="cTax">現地空港税（円/人）</label>
+          <input id="cTax" type="number" min="0" value="3000" />
+        </div>
+        <div class="field">
+          <label for="cFlightNo">便名</label>
+          <input id="cFlightNo" type="text" placeholder="例: MM001" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close="customModal">キャンセル</button>
+        <button type="submit" class="btn btn-primary">比較リストに追加</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
