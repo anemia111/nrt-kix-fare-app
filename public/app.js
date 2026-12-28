@@ -4,6 +4,7 @@ import {
   exportToCsv,
   parseCsvOffers,
 } from './fareEngine.js';
+import { buildClientDemoOffers } from './demoData.js';
 
 const STORAGE_FEES_KEY = 'nrt_kix_fee_settings_v1';
 const STORAGE_CUSTOM_KEY = 'nrt_kix_custom_offers_v1';
@@ -68,7 +69,7 @@ async function fetchOffers() {
   btn.textContent = '取得中...';
 
   try {
-    const res = await fetch('/api/search', {
+    const res = await fetch('./api/search', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -77,8 +78,12 @@ async function fetchOffers() {
         apiConfig: state.apiConfig,
       }),
     });
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('application/json')) {
+      throw new Error('STATIC_FALLBACK');
+    }
     const data = await res.json();
-    if (!res.ok || !data.ok) {
+    if (!data.ok) {
       throw new Error(data.error || '検索に失敗しました');
     }
 
@@ -88,7 +93,16 @@ async function fetchOffers() {
     updateModeBadge();
     render();
   } catch (err) {
-    alert(`取得エラー: ${err.message}`);
+    if (err.message === 'STATIC_FALLBACK' || err.name === 'TypeError') {
+      // GitHub Pages 等の静的ホスティング環境ではクライアント側デモデータで動作
+      state.rawOffers = buildClientDemoOffers(opts);
+      state.lastMode = 'demo';
+      state.fetchedAt = new Date().toISOString();
+      updateModeBadge();
+      render();
+    } else {
+      alert(`取得エラー: ${err.message}`);
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = '最新運賃を取得・比較';
